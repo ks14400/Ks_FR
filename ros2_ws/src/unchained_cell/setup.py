@@ -18,6 +18,8 @@ setup(
         (os.path.join('share', package_name, 'meshes'), glob('meshes/*.stl') + glob('meshes/*.STL')),
         (os.path.join('share', package_name, 'meshes', 'dh_ag145'),
             glob('meshes/dh_ag145/*.STL') + glob('meshes/dh_ag145/*.stl')),
+        (os.path.join('share', package_name, 'meshes', 'd405_mount'),
+            glob('meshes/d405_mount/*.STL') + glob('meshes/d405_mount/*.stl')),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.py')),
         (os.path.join('share', package_name, 'config'),
             glob('config/*.yaml') + glob('config/*.rviz') + glob('config/*.srdf')),

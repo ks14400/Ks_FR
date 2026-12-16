@@ -1,0 +1,101 @@
+<?xml version="1.0"?>
+<!--
+  D405 camera mount: Kshithij's one-piece SolidWorks bracket
+  (D405_KS/hardware/Part9.SLDPRT, exported Part9.STL -> meshes/d405_mount/).
+
+  Measured from the STL (part frame, mm):
+    - ISO 9409-1-50-4-M6 head: 4x Dia6.5 at (+-17.7, +-17.7) = Dia50 PCD,
+      Dia6.5 dowel hole at (0,-25), Dia32.5 spigot bore. Plate 6 mm thick.
+    - Arm bends 15 deg and runs down one side; D405 M3 pair (Dia2.5, tap size)
+      at +-10 mm about the arm centerline, hole-pair center 83.45 mm radially
+      out from the tool axis, plate outer (camera) face 3.56 mm beyond the
+      hole mid-plane.
+    - Nominal optical center (flange frame, camera back on the outer face,
+      D405 body 42x42x23, optical center taken 11.5 mm in front of back face):
+      (0, -0.0796, 0.0283) m, optical axis pitched 15 deg toward the tool axis.
+
+  Frames:
+    - mount link origin = flange face center (same origin the gripper used),
+      +Z toward the gripper, +Y chosen so the arm hangs on the -Y thin side.
+      Mesh is in the SolidWorks part frame: plate flange face = part y=+6,
+      arm toward part -Z, so part->tool is Rx(-90deg) then +6 mm in Z.
+    - d405_link origin = nominal optical center, +Z = optical axis,
+      +X = wide (87 deg) image axis = finger travel. The TRUE flange->camera
+      transform comes from hand-eye calibration; this is the initial guess,
+      display, and collision model.
+
+  ASSEMBLY CHECKS (flagged, not yet confirmed on hardware):
+    - FR16 flange dowel must sit on the thin-side radial (the part's dowel
+      hole is in line with the arm). If the dowel lands on the finger-travel
+      axis instead, the arm would foul the finger sweep - re-check the CAD.
+    - Plate must be mounted arm-toward-workspace (bend tips toward fingers).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="d405_camera_mount"
+               params="parent prefix:=''
+                       plate_thickness:=0.006
+                       cam_x:=0.0 cam_y:=-0.0796 cam_z:=0.0283
+                       cam_pitch_deg:=15.0
+                       *origin">
+
+    <!-- ============ one-piece plate + arm (real exported geometry) ============ -->
+    <joint name="${prefix}cam_mount_plate_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}cam_mount_plate_link"/>
+      <xacro:insert_block name="origin"/>
+    </joint>
+
+    <link name="${prefix}cam_mount_plate_link">
+      <visual>
+        <origin xyz="0 0 ${plate_thickness}" rpy="${-pi/2} 0 0"/>
+        <geometry>
+          <mesh filename="package://unchained_cell/meshes/d405_mount/d405_mount_plate.STL"
+                scale="0.001 0.001 0.001"/>
+        </geometry>
+        <material name="mount_grey"><color rgba="0.4 0.4 0.45 1.0"/></material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${plate_thickness}" rpy="${-pi/2} 0 0"/>
+        <geometry>
+          <mesh filename="package://unchained_cell/meshes/d405_mount/d405_mount_plate.STL"
+                scale="0.001 0.001 0.001"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <mass value="0.06"/>
+        <origin xyz="0 -0.03 0.01"/>
+        <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+
+    <!-- ============ D405 body: 42 x 42 front face, 23 deep ============
+         Origin at the nominal optical center; +Z = optical axis, pitched
+         toward the tool axis whichever side the camera sits on. -->
+    <xacro:property name="cam_pitch"
+                    value="${(1.0 if cam_y >= 0 else -1.0) * cam_pitch_deg * pi / 180.0}"/>
+    <joint name="${prefix}d405_joint" type="fixed">
+      <parent link="${prefix}cam_mount_plate_link"/>
+      <child link="${prefix}d405_link"/>
+      <origin xyz="${cam_x} ${cam_y} ${cam_z}" rpy="${cam_pitch} 0 0"/>
+    </joint>
+
+    <link name="${prefix}d405_link">
+      <visual>
+        <origin xyz="0 0 ${-0.023/2}"/>
+        <geometry><box size="0.042 0.042 0.023"/></geometry>
+        <material name="cam_black"><color rgba="0.1 0.1 0.1 1.0"/></material>
+      </visual>
+      <collision>
+        <!-- padded 2 mm all round: USB-C boot and cable bend add bulk -->
+        <origin xyz="0 0 ${-0.023/2}"/>
+        <geometry><box size="0.046 0.046 0.027"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="0.06"/>
+        <inertia ixx="1e-5" iyy="1e-5" izz="1e-5" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+
+  </xacro:macro>
+</robot>

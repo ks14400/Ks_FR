@@ -42,6 +42,14 @@
   <xacro:arg name="gripper_mount_z" default="0.105"/>
   <xacro:arg name="gripper_mount_roll" default="0.0"/>
   <xacro:arg name="gripper_mount_pitch" default="0.0"/>
+
+  <!-- D405 camera mount (vision project): 6 mm plate sandwiched at the
+       flange, camera arm down the -Y thin side. OFF by default: when false
+       this file expands byte-identical to the validated model. When true,
+       the gripper (and so the TCP and every grasp) shifts +plate_thickness
+       along flange Z. -->
+  <xacro:arg name="camera_mount" default="false"/>
+  <xacro:arg name="camera_plate_thickness" default="0.006"/>
   <xacro:arg name="gripper_mount_yaw" default="0.0"/>
   <xacro:arg name="initial_positions_file"
              default="$(find fairino16_v6_moveit2_config)/config/initial_positions.yaml"/>
@@ -458,12 +466,26 @@
   </xacro:if>
 
   <!-- ============ AG-145 Gripper attached to wrist3_link ============ -->
+  <!-- With camera_mount the 6 mm plate sits on the flange and the gripper
+       moves up by its thickness. -->
+  <xacro:property name="cam_plate_t"
+                  value="${$(arg camera_plate_thickness) if '$(arg camera_mount)' == 'true' else 0.0}"/>
   <xacro:if value="${'$(arg include_gripper)' == 'true'}">
     <xacro:include filename="$(find unchained_cell)/urdf/dh_ag145_macro.xacro"/>
     <xacro:dh_ag145_gripper parent="wrist3_link" prefix="">
-      <origin xyz="$(arg gripper_mount_x) $(arg gripper_mount_y) $(arg gripper_mount_z)"
+      <origin xyz="$(arg gripper_mount_x) $(arg gripper_mount_y) ${$(arg gripper_mount_z) + cam_plate_t}"
               rpy="$(arg gripper_mount_roll) $(arg gripper_mount_pitch) $(arg gripper_mount_yaw)"/>
     </xacro:dh_ag145_gripper>
+  </xacro:if>
+
+  <!-- ============ D405 camera mount (optional, see args above) ============ -->
+  <xacro:if value="${'$(arg camera_mount)' == 'true'}">
+    <xacro:include filename="$(find unchained_cell)/urdf/d405_mount_macro.xacro"/>
+    <xacro:d405_camera_mount parent="wrist3_link" prefix=""
+                             plate_thickness="$(arg camera_plate_thickness)">
+      <origin xyz="$(arg gripper_mount_x) $(arg gripper_mount_y) $(arg gripper_mount_z)"
+              rpy="$(arg gripper_mount_roll) $(arg gripper_mount_pitch) $(arg gripper_mount_yaw)"/>
+    </xacro:d405_camera_mount>
   </xacro:if>
 
 </robot>

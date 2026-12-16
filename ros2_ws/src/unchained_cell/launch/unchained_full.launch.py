@@ -83,6 +83,7 @@ def launch_setup(context, *args, **kwargs):
     stand_yaw_deg = LaunchConfiguration("stand_yaw_deg").perform(context)
     include_stand_plates = LaunchConfiguration("include_stand_plates").perform(context)
     stand_plate_mesh = LaunchConfiguration("stand_plate_mesh").perform(context)
+    camera_mount = LaunchConfiguration("camera_mount").perform(context)
 
     robot_num = robot_model[2:]
     moveit_pkg = f"fairino{robot_num}_v6_moveit2_config"
@@ -118,6 +119,7 @@ def launch_setup(context, *args, **kwargs):
                 "stand_yaw_deg": stand_yaw_deg,
                 "include_stand_plates": include_stand_plates,
                 "stand_plate_mesh": stand_plate_mesh,
+                "camera_mount": camera_mount,
                 # Override the upstream all-zeros initial_positions with our
                 # ready pose so the arm comes up folded, not extended.
                 "initial_positions_file":
@@ -126,7 +128,10 @@ def launch_setup(context, *args, **kwargs):
             },
         )
         .robot_description_semantic(
-            file_path=os.path.join(test_cell_share, "config", "unchained_full.srdf"))
+            file_path=os.path.join(
+                test_cell_share, "config",
+                "unchained_full_cam.srdf" if camera_mount == "true"
+                else "unchained_full.srdf"))
         .robot_description_kinematics(file_path="config/kinematics.yaml")
         .joint_limits(file_path="config/joint_limits.yaml")
         .trajectory_execution(
@@ -366,5 +371,10 @@ def generate_launch_description():
         DeclareLaunchArgument("include_stand_plates", default_value="false",
                               description="Spawn static wp_sd.stl plates at the 6 stand "
                                           "markers for layout eyeballing"),
+        DeclareLaunchArgument("camera_mount", default_value="false",
+                              description="Add the D405 camera + 6 mm sandwich plate at the "
+                                          "flange (gripper/TCP shift up by the plate). Also "
+                                          "switches to unchained_full_cam.srdf. Model change "
+                                          "— re-validate before trusting hardware-proven runs."),
         OpaqueFunction(function=launch_setup),
     ])
