@@ -1165,6 +1165,48 @@ def attach_plate_to_gripper(node, scene_client, current_parent, buf=None,
         node, scene_client, "gripper_grasp_link", pose, current_parent)
 
 
+VISION_REFS_FILE = os.path.expanduser("~/Ks_FR/unchained_ui/vision_refs.yaml")
+
+
+def _vision_measure(node, buf, timeout=6.0, min_n=6):
+    """Median plate pose from the D405 localizer, in base_link.
+
+    Returns {"base_xyz": [m], "yaw_deg": float, "n": int} or None when the
+    localizer isn't detecting / camera TF missing. Camera-frame points go
+    through base_link <- camera_color_optical_frame, which exists only
+    while the hand-eye static TF publisher is up.
+    """
+    import json as _json
+    from std_msgs.msg import String as _String
+    got = []
+
+    def _cb(m):
+        d = _json.loads(m.data)
+        if d.get("found"):
+            got.append((d["grasp"]["center_xyz_m"], d["yaw_deg"]))
+
+    sub = node.create_subscription(_String, "/plate_localizer/status", _cb, 10)
+    t0 = time.time()
+    while len(got) < min_n and time.time() - t0 < timeout:
+        time.sleep(0.05)
+    node.destroy_subscription(sub)
+    if len(got) < 3:
+        return None
+    try:
+        T = _tf_to_T(lookup_tf(node, buf, "base_link",
+                               "camera_color_optical_frame"))
+    except RuntimeError:
+        node.get_logger().warning(
+            "vision: no base_link<-camera_color_optical_frame TF — is the "
+            "hand-eye static TF publisher running?")
+        return None
+    pcam = _np.median(_np.array([g[0] for g in got]), axis=0)
+    pb = (T @ _np.append(pcam, 1.0))[:3]
+    return {"base_xyz": [float(v) for v in pb],
+            "yaw_deg": float(_np.median([g[1] for g in got])),
+            "n": len(got)}
+
+
 def load_taught_calib():
     """Taught per-deck calibration ledger (written by the UI teach panel)."""
     path = os.path.expanduser("~/Ks_FR/unchained_ui/deck_calib.yaml")
@@ -1489,6 +1531,21 @@ def main():
                         "open — identical phases to a real pick (home, "
                         "IK-seeded approach, trims+taught calib applied) "
                         "minus descend/close. Used by the teach workflow.")
+    p.add_argument("--vision-trim", action="store_true",
+                   help="HARDWARE+camera: at the pick hover, measure the "
+                        "plate with the D405 localizer and apply the small "
+                        "dx/dy/dyaw delta vs this deck+type's stored vision "
+                        "reference (unchained_ui/vision_refs.yaml). Gated by "
+                        "--vision-trim-max; fails OPEN to taught behavior "
+                        "with a warning if no detection/reference/TF.")
+    p.add_argument("--vision-trim-max", type=float, default=8.0,
+                   help="Max |dx|,|dy| (mm) and dyaw*2 (deg) a vision trim "
+                        "may apply; larger deltas are refused (no trim).")
+    p.add_argument("--vision-ref-capture", action="store_true",
+                   help="Capture mode: run the pick pipeline to the hover, "
+                        "measure the (verified well-seated) plate with the "
+                        "camera, store it as this deck+type's vision "
+                        "reference, and exit. No descend, no grip.")
     p.add_argument("--pick-only", action="store_true",
                    help="Stop after the carry reaches the via-home pose: the "
                         "plate stays in the gripper (and attached in the "
@@ -1943,6 +2000,104 @@ def main():
         _print_summary(node, phases)
         node.get_logger().info("DONE (hover-only)")
         _clean_exit(0)
+
+    # ── VISION (D405 wrist camera): per-pocket reference / pick trim ──
+    # Measured at the SAME hover the pick always uses, compared against a
+    # reference captured at this deck+type with a verified well-seated
+    # plate — systematic camera/detector bias is common-mode and cancels;
+    # only the plate's true displacement survives. Soft-fail everywhere:
+    # any missing piece logs a warning and the pick proceeds taught-only.
+    _vm = (_vision_measure(node, buf)
+           if (args.vision_ref_capture or args.vision_trim) else None)
+
+    if args.vision_ref_capture:
+        if _vm is None:
+            node.get_logger().error(
+                "vision-ref-capture: no detection (localizer running? "
+                "plate seated? hand-eye TF up?)")
+            _clean_exit(1)
+        import yaml as _yaml2
+        _refs = {}
+        if os.path.exists(VISION_REFS_FILE):
+            with open(VISION_REFS_FILE) as _f:
+                _refs = _yaml2.safe_load(_f) or {}
+        _refs.setdefault(args.source, {})[PLATE_TYPE] = {
+            "base_xyz": _vm["base_xyz"], "yaw_deg": _vm["yaw_deg"],
+            "n": _vm["n"],
+            "captured": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        with open(VISION_REFS_FILE, "w") as _f:
+            _yaml2.safe_dump(_refs, _f, sort_keys=False)
+        node.get_logger().warning(
+            f"VISION REFERENCE stored {args.source}/{PLATE_TYPE}: "
+            f"xyz={[round(v, 4) for v in _vm['base_xyz']]} "
+            f"yaw={_vm['yaw_deg']:+.2f} (n={_vm['n']})")
+        _print_summary(node, phases)
+        node.get_logger().info("DONE (vision-ref-capture)")
+        _clean_exit(0)
+
+    if args.vision_trim:
+        if _vm is None:
+            node.get_logger().warning(
+                "VISION TRIM skipped: no detection/TF — pick runs taught-only")
+        else:
+            import yaml as _yaml2
+            _refs = {}
+            if os.path.exists(VISION_REFS_FILE):
+                with open(VISION_REFS_FILE) as _f:
+                    _refs = _yaml2.safe_load(_f) or {}
+            _ref = (_refs.get(args.source) or {}).get(PLATE_TYPE)
+            if not _ref:
+                node.get_logger().warning(
+                    f"VISION TRIM skipped: no reference for "
+                    f"{args.source}/{PLATE_TYPE} — run --vision-ref-capture "
+                    "once with a well-seated plate")
+            else:
+                _dxm = (_vm["base_xyz"][0] - _ref["base_xyz"][0]) * 1000.0
+                _dym = (_vm["base_xyz"][1] - _ref["base_xyz"][1]) * 1000.0
+                _dwd = (_vm["yaw_deg"] - _ref["yaw_deg"] + 90.0) % 180.0 - 90.0
+                _lim = args.vision_trim_max
+                if abs(_dxm) > _lim or abs(_dym) > _lim or abs(_dwd) > _lim / 2:
+                    node.get_logger().warning(
+                        f"VISION TRIM REFUSED (gate {_lim:.0f}mm/"
+                        f"{_lim/2:.0f}deg): dx={_dxm:+.1f} dy={_dym:+.1f} "
+                        f"dyaw={_dwd:+.1f} — pick runs taught-only")
+                else:
+                    sx += _dxm / 1000.0
+                    sy += _dym / 1000.0
+                    # yaw deadband 1.5deg: localizer yaw noise is
+                    # ~0.5-0.8deg/frame; applying it as 'correction' hurts
+                    # (observed +1.4deg phantom trim, 2026-12-25)
+                    if abs(_dwd) >= 1.5:
+                        _r = math.radians(_dwd)
+                        _Rz = _np.array([
+                            [math.cos(_r), -math.sin(_r), 0.0],
+                            [math.sin(_r), math.cos(_r), 0.0],
+                            [0.0, 0.0, 1.0]])
+                        grasp_q = _R_to_quat(_Rz @ _quat_to_R(grasp_q))
+                    # Shift the VIRTUAL resting plate by the same delta so
+                    # the measured hold — and therefore the place target —
+                    # carries the trim through the whole cycle. (Yaw of the
+                    # rest pose is left alone: <=2deg residual at the place,
+                    # absorbed by fins/nest lead-ins.)
+                    _tc2 = load_taught_calib().get(args.source)
+                    _off0 = (taught_offset_deck_frame(
+                                node, buf, args.source, _tc2)
+                             if _tc2 else [0.0, 0.0, 0.0])
+                    _Rdk = _quat_to_R(lookup_tf(
+                        node, buf, "base_link",
+                        args.source).transform.rotation)
+                    _dd = _Rdk.T @ _np.array([_dxm / 1000.0,
+                                              _dym / 1000.0, 0.0])
+                    attach_plate_to_deck(
+                        node, scene_client, args.source,
+                        current_parent=args.source,
+                        offset_deck=[_off0[0] + float(_dd[0]),
+                                     _off0[1] + float(_dd[1]),
+                                     _off0[2] + float(_dd[2])])
+                    node.get_logger().warning(
+                        f"VISION TRIM applied: dx={_dxm:+.1f}mm "
+                        f"dy={_dym:+.1f}mm dyaw={_dwd:+.1f}deg "
+                        f"(n={_vm['n']}, gate {_lim:.0f}mm)")
 
     if _is_instrument_deck(args.source) and not args.place_held:
         set_nest_window(node, get_scene_client, scene_client, True)
