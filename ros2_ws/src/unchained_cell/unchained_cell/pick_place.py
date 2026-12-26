@@ -1780,6 +1780,37 @@ def main():
         _print_summary(node, phases)
         _clean_exit(1)
 
+    # ── NEST REFERENCE CAPTURE: no motion at all. The operator has
+    # positioned the camera (drag/jog) so both markers are visible and the
+    # taught values are verified good. Measure here, store markers + the
+    # current joints as this deck's survey pose, exit.
+    if args.nest_ref_capture:
+        time.sleep(2.0)
+        _nm = _nest_measure(node, buf, timeout=10.0)
+        if _nm is None:
+            node.get_logger().error(
+                "nest-ref-capture: markers not measured (nest_tracker up? "
+                "both markers in view? hand-eye TF?)")
+            _clean_exit(1)
+        _rs = get_current_robot_state(node, get_scene_client)
+        _jnow = dict(zip(_rs.joint_state.name, _rs.joint_state.position))
+        _sj = {k: float(round(_jnow[k], 5))
+               for k in ("j1", "j2", "j3", "j4", "j5", "j6")}
+        import yaml as _yaml3
+        _nrefs = {}
+        if os.path.exists(NEST_REF_FILE):
+            with open(NEST_REF_FILE) as _f:
+                _nrefs = _yaml3.safe_load(_f) or {}
+        _nrefs[args.source] = {
+            "markers": _nm, "survey_joints": _sj,
+            "captured": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        with open(NEST_REF_FILE, "w") as _f:
+            _yaml3.safe_dump(_nrefs, _f, sort_keys=False)
+        node.get_logger().warning(
+            f"NEST REFERENCE stored for {args.source} (markers + survey "
+            "joints at the CURRENT pose)")
+        _clean_exit(0)
+
     # ============================================================
     # PHASE 0a: purge any stale plate state  (idempotent reset)
     # ============================================================
@@ -1809,6 +1840,39 @@ def main():
                                                   exec_client=exec_client),
                       target_joints=", ".join(f"{k}={v:+.2f}" for k, v in HOME_JOINTS.items())):
         fail("go-to-home failed")
+
+    # ── NEST SURVEY: one detour to the stored survey pose, one marker
+    # measurement, stashed for the source/target corrections later. The
+    # markers face away from the operating hovers, so a dedicated pose is
+    # the only reliable viewpoint. Soft-fail: any problem -> taught-only.
+    _NEST_MEAS = {"m": None}
+    if args.nest_track and not args.place_held and os.path.exists(NEST_REF_FILE):
+        import yaml as _yaml4
+        with open(NEST_REF_FILE) as _f:
+            _nrefs_all = _yaml4.safe_load(_f) or {}
+        _tracked = [d for d in (args.source, args.target) if d in _nrefs_all]
+        if _tracked:
+            _sj = _nrefs_all[_tracked[0]].get("survey_joints")
+            if not _sj:
+                node.get_logger().warning(
+                    "nest survey: reference has no survey_joints — taught-only")
+            else:
+                node.get_logger().info(
+                    f"nest survey: visiting survey pose for {_tracked[0]}")
+                _ok_sv, _info_sv = plan_arm_to_joints(
+                    node, mg, _sj, vel=args.vel,
+                    planning_time=args.planning_time, planning_attempts=15,
+                    planner_id=args.planner, exec_client=exec_client)
+                if _ok_sv:
+                    time.sleep(1.0)
+                    _NEST_MEAS["m"] = _nest_measure(node, buf)
+                    if _NEST_MEAS["m"] is None:
+                        node.get_logger().warning(
+                            "nest survey: markers not measured — taught-only")
+                else:
+                    node.get_logger().warning(
+                        f"nest survey: could not reach survey pose "
+                        f"({_info_sv}) — taught-only")
 
     plate_parent = None  # tracks the link the plate is currently attached to
     if args.place_held:
@@ -2181,31 +2245,6 @@ def main():
     # on its locked wheels; two markers measure its rigid planar drift
     # (dx, dy, theta) vs a reference captured over verified-good taught
     # values. One correction fixes picks AND places at that deck.
-    if args.nest_ref_capture:
-        _nm = _nest_measure(node, buf)
-        if _nm is None:
-            node.get_logger().error(
-                "nest-ref-capture: markers not measured (nest_tracker up? "
-                "both markers in view? hand-eye TF?)")
-            _clean_exit(1)
-        import yaml as _yaml3
-        _nrefs = {}
-        if os.path.exists(NEST_REF_FILE):
-            with open(NEST_REF_FILE) as _f:
-                _nrefs = _yaml3.safe_load(_f) or {}
-        _nrefs[args.source] = {
-            "markers": _nm,
-            "captured": time.strftime("%Y-%m-%dT%H:%M:%S")}
-        with open(NEST_REF_FILE, "w") as _f:
-            _yaml3.safe_dump(_nrefs, _f, sort_keys=False)
-        node.get_logger().warning(
-            f"NEST REFERENCE stored for {args.source}: "
-            + ", ".join(f"id{m}={[round(v,4) for v in p]}"
-                        for m, p in _nm.items()))
-        _print_summary(node, phases)
-        node.get_logger().info("DONE (nest-ref-capture)")
-        _clean_exit(0)
-
     def _nest_correction_for(deck):
         """Gated planar drift for `deck`, or None (with the reason logged).
         Soft everywhere: any missing piece means taught-only behavior."""
@@ -2217,10 +2256,10 @@ def main():
         _ref = _nrefs.get(deck)
         if not _ref:
             return None            # deck simply not nest-tracked
-        _nm = _nest_measure(node, buf)
+        _nm = _NEST_MEAS.get("m")  # measured once at the survey pose
         if _nm is None:
             node.get_logger().warning(
-                f"NEST TRACK skipped at {deck}: markers not measured — "
+                f"NEST TRACK skipped at {deck}: no survey measurement — "
                 "running taught-only")
             return None
         if sorted(_nm.keys()) != sorted(_ref["markers"].keys()):
