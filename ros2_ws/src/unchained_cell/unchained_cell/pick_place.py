@@ -1166,6 +1166,67 @@ def attach_plate_to_gripper(node, scene_client, current_parent, buf=None,
 
 
 VISION_REFS_FILE = os.path.expanduser("~/Ks_FR/unchained_ui/vision_refs.yaml")
+NEST_REF_FILE = os.path.expanduser("~/Ks_FR/unchained_ui/nest_ref.yaml")
+
+
+def _nest_measure(node, buf, timeout=6.0, min_n=5):
+    """Median base-frame positions of the nest-tracker ArUco markers.
+
+    Returns {marker_id_str: [x, y, z] in base_link} (all configured markers
+    present) or None. Needs the nest_tracker node and the hand-eye TF.
+    """
+    import json as _json
+    from std_msgs.msg import String as _String
+    got = []
+
+    def _cb(m):
+        d = _json.loads(m.data)
+        if d.get("found"):
+            got.append(d["markers"])
+
+    sub = node.create_subscription(_String, "/nest_tracker/status", _cb, 10)
+    t0 = time.time()
+    while len(got) < min_n and time.time() - t0 < timeout:
+        time.sleep(0.05)
+    node.destroy_subscription(sub)
+    if len(got) < 3:
+        return None
+    try:
+        T = _tf_to_T(lookup_tf(node, buf, "base_link",
+                               "camera_color_optical_frame"))
+    except RuntimeError:
+        node.get_logger().warning(
+            "nest-track: no camera TF — hand-eye publisher running?")
+        return None
+    ids = sorted(got[0].keys())
+    out = {}
+    for mid in ids:
+        pcam = _np.median(_np.array([g[mid]["xyz"] for g in got]), axis=0)
+        out[mid] = [float(v) for v in (T @ _np.append(pcam, 1.0))[:3]]
+    return out
+
+
+def _nest_delta(ref, now):
+    """Planar rigid transform (R(theta), via centroids) from two marker
+    pairs. Returns dict(theta_rad, c_ref, c_now, dz_mm, apply(v)->v')."""
+    ids = sorted(ref.keys())
+    p = _np.array([ref[i][:2] for i in ids])
+    q = _np.array([now[i][:2] for i in ids])
+    a_ref = math.atan2(*(p[1] - p[0])[::-1])
+    a_now = math.atan2(*(q[1] - q[0])[::-1])
+    th = (a_now - a_ref + math.pi) % (2 * math.pi) - math.pi
+    c_p, c_q = p.mean(axis=0), q.mean(axis=0)
+    dz = float(_np.mean([now[i][2] - ref[i][2] for i in ids])) * 1000.0
+    R = _np.array([[math.cos(th), -math.sin(th)],
+                   [math.sin(th), math.cos(th)]])
+
+    def apply(v):          # v: base-frame (x, y) -> corrected (x, y)
+        w = R @ (_np.asarray(v[:2]) - c_p) + c_q
+        return float(w[0]), float(w[1])
+
+    return {"theta": th, "c_ref": c_p, "c_now": c_q, "dz_mm": dz,
+            "shift_mm": [float(x) * 1000.0 for x in (c_q - c_p)],
+            "apply": apply}
 
 
 def _vision_measure(node, buf, timeout=6.0, min_n=6):
@@ -1546,6 +1607,23 @@ def main():
                         "measure the (verified well-seated) plate with the "
                         "camera, store it as this deck+type's vision "
                         "reference, and exit. No descend, no grip.")
+    p.add_argument("--nest-track", action="store_true",
+                   help="HARDWARE+camera: correct taught values at decks "
+                        "listed in unchained_ui/nest_ref.yaml using the "
+                        "ArUco markers on the instrument face (the unchained "
+                        "creeps on its wheels; the markers measure its rigid "
+                        "planar drift). Applies at the source hover and/or "
+                        "after the transit to the target. Gated; soft-fails "
+                        "to taught-only with a warning.")
+    p.add_argument("--nest-track-max", type=float, default=15.0,
+                   help="Max |shift| (mm) and theta*7.5 (deg) a nest-track "
+                        "correction may apply; beyond that it is refused "
+                        "(instrument moved too much — re-teach/reseat).")
+    p.add_argument("--nest-ref-capture", action="store_true",
+                   help="Capture mode: run the pick pipeline to the hover "
+                        "over --source (a nest deck with VERIFIED-GOOD "
+                        "taught values), measure the ArUco markers, store "
+                        "them as that deck's nest reference, and exit.")
     p.add_argument("--pick-only", action="store_true",
                    help="Stop after the carry reaches the via-home pose: the "
                         "plate stays in the gripper (and attached in the "
@@ -2099,6 +2177,95 @@ def main():
                         f"dy={_dym:+.1f}mm dyaw={_dwd:+.1f}deg "
                         f"(n={_vm['n']}, gate {_lim:.0f}mm)")
 
+    # ── NEST TRACK (ArUco on the instrument face): the unchained creeps
+    # on its locked wheels; two markers measure its rigid planar drift
+    # (dx, dy, theta) vs a reference captured over verified-good taught
+    # values. One correction fixes picks AND places at that deck.
+    if args.nest_ref_capture:
+        _nm = _nest_measure(node, buf)
+        if _nm is None:
+            node.get_logger().error(
+                "nest-ref-capture: markers not measured (nest_tracker up? "
+                "both markers in view? hand-eye TF?)")
+            _clean_exit(1)
+        import yaml as _yaml3
+        _nrefs = {}
+        if os.path.exists(NEST_REF_FILE):
+            with open(NEST_REF_FILE) as _f:
+                _nrefs = _yaml3.safe_load(_f) or {}
+        _nrefs[args.source] = {
+            "markers": _nm,
+            "captured": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        with open(NEST_REF_FILE, "w") as _f:
+            _yaml3.safe_dump(_nrefs, _f, sort_keys=False)
+        node.get_logger().warning(
+            f"NEST REFERENCE stored for {args.source}: "
+            + ", ".join(f"id{m}={[round(v,4) for v in p]}"
+                        for m, p in _nm.items()))
+        _print_summary(node, phases)
+        node.get_logger().info("DONE (nest-ref-capture)")
+        _clean_exit(0)
+
+    def _nest_correction_for(deck):
+        """Gated planar drift for `deck`, or None (with the reason logged).
+        Soft everywhere: any missing piece means taught-only behavior."""
+        import yaml as _yaml3
+        if not args.nest_track or not os.path.exists(NEST_REF_FILE):
+            return None
+        with open(NEST_REF_FILE) as _f:
+            _nrefs = _yaml3.safe_load(_f) or {}
+        _ref = _nrefs.get(deck)
+        if not _ref:
+            return None            # deck simply not nest-tracked
+        _nm = _nest_measure(node, buf)
+        if _nm is None:
+            node.get_logger().warning(
+                f"NEST TRACK skipped at {deck}: markers not measured — "
+                "running taught-only")
+            return None
+        if sorted(_nm.keys()) != sorted(_ref["markers"].keys()):
+            node.get_logger().warning(
+                f"NEST TRACK skipped at {deck}: marker set mismatch")
+            return None
+        _d = _nest_delta(_ref["markers"], _nm)
+        _shift = math.hypot(*_d["shift_mm"])
+        _thd = math.degrees(_d["theta"])
+        _lim = args.nest_track_max
+        if _shift > _lim or abs(_thd) > _lim / 7.5 or abs(_d["dz_mm"]) > 5.0:
+            node.get_logger().error(
+                f"NEST TRACK REFUSED at {deck}: shift={_shift:.1f}mm "
+                f"theta={_thd:+.2f}deg dz={_d['dz_mm']:+.1f}mm exceeds "
+                f"gate ({_lim:.0f}mm/{_lim/7.5:.1f}deg/5mm) — instrument "
+                "moved too much or measurement implausible. Re-seat or "
+                "re-teach + re-capture the nest reference. Taught-only.")
+            return None
+        node.get_logger().warning(
+            f"NEST TRACK at {deck}: shift=({_d['shift_mm'][0]:+.1f},"
+            f"{_d['shift_mm'][1]:+.1f})mm theta={_thd:+.2f}deg "
+            f"dz={_d['dz_mm']:+.1f}mm — correction applied")
+        return _d
+
+    _nd_src = _nest_correction_for(args.source) if not args.place_held else None
+    if _nd_src:
+        _nsx, _nsy = _nd_src["apply"]((sx, sy))
+        _ndx, _ndy = _nsx - sx, _nsy - sy
+        sx, sy = _nsx, _nsy
+        if abs(_nd_src["theta"]) >= math.radians(0.3):
+            _c, _s = math.cos(_nd_src["theta"]), math.sin(_nd_src["theta"])
+            _Rz = _np.array([[_c, -_s, 0.0], [_s, _c, 0.0], [0.0, 0.0, 1.0]])
+            grasp_q = _R_to_quat(_Rz @ _quat_to_R(grasp_q))
+        _tc3 = load_taught_calib().get(args.source)
+        _off0 = (taught_offset_deck_frame(node, buf, args.source, _tc3)
+                 if _tc3 else [0.0, 0.0, 0.0])
+        _Rdk = _quat_to_R(lookup_tf(node, buf, "base_link",
+                                    args.source).transform.rotation)
+        _dd = _Rdk.T @ _np.array([_ndx, _ndy, 0.0])
+        attach_plate_to_deck(node, scene_client, args.source,
+                             current_parent=args.source,
+                             offset_deck=[_off0[0] + float(_dd[0]),
+                                          _off0[1] + float(_dd[1]),
+                                          _off0[2] + float(_dd[2])])
+
     if _is_instrument_deck(args.source) and not args.place_held:
         set_nest_window(node, get_scene_client, scene_client, True)
 
@@ -2238,6 +2405,14 @@ def main():
         _print_summary(node, phases)
         node.get_logger().info("DONE (place-hover-only)")
         _clean_exit(0)
+
+    # NEST TRACK at the target: measured from the hover we just reached
+    # (markers on the instrument face stay visible while carrying). Only
+    # the lateral target moves — descend/pre-release/retreat lambdas
+    # late-bind tx/ty. Theta <=2deg is left to the nest lead-ins.
+    _nd_tgt = _nest_correction_for(args.target)
+    if _nd_tgt:
+        tx, ty = _nd_tgt["apply"]((tx, ty))
 
     # The descend target must put the PLATE BOTTOM at deck + per-deck float
     # using the MEASURED hold from the rigid attach (the plate hangs
