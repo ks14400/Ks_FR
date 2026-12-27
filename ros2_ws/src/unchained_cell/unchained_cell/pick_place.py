@@ -1167,6 +1167,7 @@ def attach_plate_to_gripper(node, scene_client, current_parent, buf=None,
 
 VISION_REFS_FILE = os.path.expanduser("~/Ks_FR/unchained_ui/vision_refs.yaml")
 NEST_REF_FILE = os.path.expanduser("~/Ks_FR/unchained_ui/nest_ref.yaml")
+NEST_CACHE_FILE = "/tmp/unchained_nest_cache.yaml"
 
 
 def _nest_measure(node, buf, timeout=6.0, min_n=5):
@@ -1615,6 +1616,12 @@ def main():
                         "planar drift). Applies at the source hover and/or "
                         "after the transit to the target. Gated; soft-fails "
                         "to taught-only with a warning.")
+    p.add_argument("--nest-survey-ttl", type=float, default=30.0,
+                   help="Minutes a nest-survey measurement stays valid. "
+                        "Within the TTL, runs reuse the cached measurement "
+                        "and SKIP the survey detour (the instrument drifts "
+                        "over days, not minutes). 0 = survey every run. "
+                        "Cache dies on reboot and on reference re-capture.")
     p.add_argument("--nest-track-max", type=float, default=15.0,
                    help="Max |shift| (mm) and theta*7.5 (deg) a nest-track "
                         "correction may apply; beyond that it is refused "
@@ -1852,11 +1859,31 @@ def main():
             _nrefs_all = _yaml4.safe_load(_f) or {}
         _tracked = [d for d in (args.source, args.target) if d in _nrefs_all]
         if _tracked:
-            _sj = _nrefs_all[_tracked[0]].get("survey_joints")
-            if not _sj:
+            # cache: skip the survey swing when a fresh measurement exists
+            _cache = None
+            _ref_stamp = _nrefs_all[_tracked[0]].get("captured", "")
+            if args.nest_survey_ttl > 0 and os.path.exists(NEST_CACHE_FILE):
+                try:
+                    with open(NEST_CACHE_FILE) as _f:
+                        _c = _yaml4.safe_load(_f) or {}
+                    _age_min = (time.time() - _c.get("t", 0)) / 60.0
+                    if (_c.get("ref_stamp") == _ref_stamp
+                            and _age_min <= args.nest_survey_ttl
+                            and _c.get("markers")):
+                        _cache = _c
+                        node.get_logger().info(
+                            f"nest survey SKIPPED: cached measurement "
+                            f"{_age_min:.0f} min old (ttl "
+                            f"{args.nest_survey_ttl:.0f}) — no detour")
+                except Exception:
+                    _cache = None
+            if _cache:
+                _NEST_MEAS["m"] = _cache["markers"]
+            elif not _nrefs_all[_tracked[0]].get("survey_joints"):
                 node.get_logger().warning(
                     "nest survey: reference has no survey_joints — taught-only")
             else:
+                _sj = _nrefs_all[_tracked[0]]["survey_joints"]
                 node.get_logger().info(
                     f"nest survey: visiting survey pose for {_tracked[0]}")
                 _ok_sv, _info_sv = plan_arm_to_joints(
@@ -1869,6 +1896,12 @@ def main():
                     if _NEST_MEAS["m"] is None:
                         node.get_logger().warning(
                             "nest survey: markers not measured — taught-only")
+                    else:
+                        with open(NEST_CACHE_FILE, "w") as _f:
+                            _yaml4.safe_dump(
+                                {"markers": _NEST_MEAS["m"],
+                                 "t": time.time(),
+                                 "ref_stamp": _ref_stamp}, _f)
                 else:
                     node.get_logger().warning(
                         f"nest survey: could not reach survey pose "
