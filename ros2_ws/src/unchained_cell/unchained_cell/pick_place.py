@@ -1031,7 +1031,12 @@ def _attach_plate(node, scene_client, link_name, pose, current_parent=None,
     aco.object.mesh_poses.append(pose)
     aco.object.operation = CollisionObject.ADD
     touch = DEFAULT_TOUCH_LINKS + [link_name] + (extra_touch or [])
-    if HW_RUN and link_name == "gripper_grasp_link":
+    # HW: the gripper<->plate interface whitelist applies at the GRASP
+    # INSTANT too (plate still deck-attached) — a force-limited close is
+    # commanded past the plate surface (e.g. 80mm vs 85.5mm skirt), so the
+    # rigid model's knuckle-vs-plate verdicts are the same phantom class as
+    # the held-carry ones. Everything vs instrument/world stays strict.
+    if HW_RUN:
         touch = touch + PLATE_TOUCH_GRIPPER_LINKS_HW
     aco.touch_links = touch
 
@@ -1049,6 +1054,9 @@ def _deck_rest_touch(deck_name):
     if deck_name == "table_top":
         return ["table"]
     return ["unchained_junior"]     # instrument decks: plate sits in its nest
+
+
+_LAST_REST_POSE = {}  # deck -> deck-frame rest pose last applied by attach
 
 
 def attach_plate_to_deck(node, scene_client, deck_name, current_parent=None,
@@ -1072,6 +1080,8 @@ def attach_plate_to_deck(node, scene_client, deck_name, current_parent=None,
         pose.position.x += offset_deck[0]
         pose.position.y += offset_deck[1]
         pose.position.z += offset_deck[2]
+    _LAST_REST_POSE[deck_name] = (pose.position.x, pose.position.y,
+                                  pose.position.z)
     return _attach_plate(node, scene_client, deck_name, pose, current_parent,
                          extra_touch=_deck_rest_touch(deck_name))
 
@@ -1138,7 +1148,13 @@ def attach_plate_to_gripper(node, scene_client, current_parent, buf=None,
     if buf is not None and source_deck is not None:
         T_grip = _tf_to_T(lookup_tf(node, buf, "base_link", "gripper_grasp_link"))
         T_deck = _tf_to_T(lookup_tf(node, buf, "base_link", source_deck))
-        T_rest = _np.eye(4); T_rest[1, 3] = rest_float_for(source_deck)
+        # The hold must be measured against the SAME rest pose the deck
+        # attach used (taught XY + nest shift included). Measuring against
+        # the raw model marker folded the SOURCE deck's taught offset into
+        # every place — the long-lived "place off more than pick" ghost.
+        T_rest = _np.eye(4)
+        T_rest[:3, 3] = _LAST_REST_POSE.get(
+            source_deck, (0.0, rest_float_for(source_deck), 0.0))
         T_pg = _np.linalg.inv(T_grip) @ T_deck @ T_rest
         pose = Pose()
         pose.position.x, pose.position.y, pose.position.z = T_pg[:3, 3]
