@@ -51,8 +51,8 @@ deck_vortex_pos1:
   grip_mm_by_type:
     20ml: 80.0
 stand_pos4:
-  dx_mm: 0.5
-  dy_mm: -0.1
+  dx_mm: 3.1
+  dy_mm: 1.5
   plate_type: 8ml
   captured: '2026-11-19T17:31:59.135683'
   dz_mm_by_type:
@@ -60,39 +60,40 @@ stand_pos4:
     '96': 1.8
     8ml: -0.4
   drpy_deg:
-  - -0.15
-  - -0.78
-  - 0.72
+  - 0.0
+  - 0.0
+  - -0.88
   place_dz_mm_by_type:
     20ml: 9.4
   edited: '2026-11-17T17:27:48.915364'
   dxy_mm_by_type:
-    20ml:
-    - 0.8
-    - 1.3
-    '96':
-    - -0.3
-    - 0.7
     8ml:
-    - 0.5
-    - -0.1
+    - 3.1
+    - 1.5
+    20ml:
+    - 3.1
+    - 1.5
+    '96':
+    - 3.1
+    - 1.5
   grip_mm_by_type:
     20ml: 118.0
     '96': 119.7
     8ml: 119.7
-  place_by_source:
-    deck_vortex_pos1:
-      20ml:
-      - -17.8
-      - 17.5
-      - 9.4
   place_dxy_mm_by_type:
+    '96':
+    - 3.1
+    - 1.5
+    8ml:
+    - 3.1
+    - 1.5
     20ml:
-    - -17.8
-    - 17.5
+    - 3.1
+    - 1.5
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
 stand_pos1:
-  dx_mm: 5.8
-  dy_mm: -3.5
+  dx_mm: 7.4
+  dy_mm: -2.6
   plate_type: 8ml
   captured: '2026-11-19T17:11:10.696760'
   dz_mm_by_type:
@@ -100,38 +101,39 @@ stand_pos1:
     '96': 12.5
     8ml: 0.2
   drpy_deg:
-  - 0.39
-  - -0.16
-  - -0.54
+  - 0.0
+  - 0.0
+  - -0.88
   dxy_mm_by_type:
-    20ml:
-    - 5.7
-    - -3.1
-    '96':
-    - 5.7
-    - -3.3
     8ml:
-    - 5.8
-    - -3.5
+    - 7.4
+    - -2.6
+    20ml:
+    - 7.4
+    - -2.6
+    '96':
+    - 7.4
+    - -2.6
   grip_mm_by_type:
     20ml: 118.0
     '96': 119.7
     8ml: 119.7
-  place_by_source:
-    deck_vortex_pos1:
-      20ml:
-      - -14.3
-      - 11.7
-      - 12.6
   place_dxy_mm_by_type:
+    '96':
+    - 7.4
+    - -2.6
+    8ml:
+    - 7.4
+    - -2.6
     20ml:
-    - -14.3
-    - 11.7
+    - 7.4
+    - -2.6
   place_dz_mm_by_type:
     20ml: 12.6
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
 stand_pos2:
-  dx_mm: 5.6
-  dy_mm: 0.4
+  dx_mm: 5.7
+  dy_mm: -0.8
   plate_type: 8ml
   captured: '2026-11-19T17:17:50.427925'
   dz_mm_by_type:
@@ -139,34 +141,39 @@ stand_pos2:
     '96': 8.5
     8ml: -1.3
   dxy_mm_by_type:
-    20ml:
-    - 3.3
-    - -2.9
-    '96':
-    - 1.1
-    - -3.0
     8ml:
-    - 5.6
-    - 0.4
+    - 5.7
+    - -0.8
+    20ml:
+    - 5.7
+    - -0.8
+    '96':
+    - 5.7
+    - -0.8
   grip_mm_by_type:
     20ml: 118.0
     '96': 119.7
     8ml: 119.7
-  place_by_source:
-    deck_vortex_pos1:
-      20ml:
-      - -15.7
-      - 14.1
-      - 13.9
   place_dxy_mm_by_type:
+    '96':
+    - 5.7
+    - -0.8
+    8ml:
+    - 5.7
+    - -0.8
     20ml:
-    - -15.7
-    - 14.1
+    - 5.7
+    - -0.8
   place_dz_mm_by_type:
     20ml: 13.9
+  drpy_deg:
+  - 0.0
+  - 0.0
+  - -0.88
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
 stand_pos3:
-  dx_mm: 3.2
-  dy_mm: -0.8
+  dx_mm: 4.4
+  dy_mm: 0.3
   plate_type: 8ml
   captured: '2026-11-19T17:27:07.918794'
   dz_mm_by_type:
@@ -174,62 +181,63 @@ stand_pos3:
     '96': 7.0
     8ml: -0.8
   dxy_mm_by_type:
-    20ml:
-    - 3.1
-    - -1.1
-    '96':
-    - 2.5
-    - -0.3
     8ml:
-    - 3.2
-    - -0.8
+    - 4.4
+    - 0.3
+    20ml:
+    - 4.4
+    - 0.3
+    '96':
+    - 4.4
+    - 0.3
   grip_mm_by_type:
     20ml: 118.0
     '96': 119.7
     8ml: 119.7
-  place_by_source:
-    deck_vortex_pos1:
-      20ml:
-      - -16.5
-      - 15.1
-      - 11.6
-  place_dxy_mm_by_type:
-    20ml:
-    - -16.5
-    - 15.1
-  place_dz_mm_by_type:
-    20ml: 11.6
-stand_pos5:
-  place_by_source:
-    deck_vortex_pos1:
-      '96':
-      - -11.2
-      - 14.3
-      - 16.0
-      8ml:
-      - -11.4
-      - 14.6
-      - 13.8
   place_dxy_mm_by_type:
     '96':
-    - -11.2
-    - 14.3
+    - 4.4
+    - 0.3
     8ml:
-    - -11.4
-    - 14.6
+    - 4.4
+    - 0.3
+    20ml:
+    - 4.4
+    - 0.3
+  place_dz_mm_by_type:
+    20ml: 11.6
+  drpy_deg:
+  - 0.0
+  - 0.0
+  - -0.88
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
+stand_pos5:
+  place_dxy_mm_by_type:
+    8ml:
+    - 9.2
+    - -0.4
+    20ml:
+    - 9.2
+    - -0.4
+    '96':
+    - 9.2
+    - -0.4
   place_dz_mm_by_type:
     '96': 16.0
     8ml: 13.8
   captured: '2026-11-20T17:12:50.223344'
   dxy_mm_by_type:
-    '96':
-    - 5.4
-    - -2.3
     8ml:
-    - 5.4
-    - -2.3
-  dx_mm: 5.4
-  dy_mm: -2.3
+    - 9.2
+    - -0.4
+    20ml:
+    - 9.2
+    - -0.4
+    '96':
+    - 9.2
+    - -0.4
+  dx_mm: 9.2
+  dy_mm: -0.4
   plate_type: '96'
   grip_mm_by_type:
     '96': 119.7
@@ -237,37 +245,38 @@ stand_pos5:
   dz_mm_by_type:
     '96': 11.9
     8ml: 8.9
+  drpy_deg:
+  - 0.0
+  - 0.0
+  - -0.88
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
 stand_pos6:
-  place_by_source:
-    deck_vortex_pos1:
-      '96':
-      - -13.9
-      - 16.1
-      - 13.8
-      20ml:
-      - -14.2
-      - 16.0
-      - 12.4
   place_dxy_mm_by_type:
-    '96':
-    - -13.9
-    - 16.1
+    8ml:
+    - 7.3
+    - 1.2
     20ml:
-    - -14.2
-    - 16.0
+    - 7.3
+    - 1.2
+    '96':
+    - 7.3
+    - 1.2
   place_dz_mm_by_type:
     '96': 13.8
     20ml: 12.4
   captured: '2026-11-20T17:08:22.501705'
   dxy_mm_by_type:
-    '96':
-    - 5.2
-    - 1.3
     8ml:
-    - 5.2
-    - 1.3
-  dx_mm: 5.2
-  dy_mm: 1.3
+    - 7.3
+    - 1.2
+    20ml:
+    - 7.3
+    - 1.2
+    '96':
+    - 7.3
+    - 1.2
+  dx_mm: 7.3
+  dy_mm: 1.2
   plate_type: '96'
   dz_mm_by_type:
     '96': 8.2
@@ -275,37 +284,38 @@ stand_pos6:
   grip_mm_by_type:
     '96': 119.7
     8ml: 119.7
+  drpy_deg:
+  - 0.0
+  - 0.0
+  - -0.88
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
 stand_pos7:
-  place_by_source:
-    deck_vortex_pos1:
-      '96':
-      - -15.2
-      - 17.2
-      - 12.7
-      8ml:
-      - -14.9
-      - 16.8
-      - 11.1
   place_dxy_mm_by_type:
-    '96':
-    - -15.2
-    - 17.2
     8ml:
-    - -14.9
-    - 16.8
+    - 6.0
+    - 2.1
+    20ml:
+    - 6.0
+    - 2.1
+    '96':
+    - 6.0
+    - 2.1
   place_dz_mm_by_type:
     '96': 12.7
     8ml: 11.1
   captured: '2026-11-20T17:03:59.621175'
   dxy_mm_by_type:
-    '96':
-    - 3.1
-    - -1.4
     8ml:
-    - 3.1
-    - -1.4
-  dx_mm: 3.1
-  dy_mm: -1.4
+    - 6.0
+    - 2.1
+    20ml:
+    - 6.0
+    - 2.1
+    '96':
+    - 6.0
+    - 2.1
+  dx_mm: 6.0
+  dy_mm: 2.1
   plate_type: '96'
   dz_mm_by_type:
     '96': 8.5
@@ -313,37 +323,38 @@ stand_pos7:
   grip_mm_by_type:
     '96': 119.7
     8ml: 119.7
+  drpy_deg:
+  - 0.0
+  - 0.0
+  - -0.88
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
 stand_pos8:
-  place_by_source:
-    deck_vortex_pos1:
-      '96':
-      - -16.0
-      - 18.0
-      - 12.3
-      8ml:
-      - -14.8
-      - 18.0
-      - 8.8
   place_dxy_mm_by_type:
-    '96':
-    - -16.0
-    - 18.0
     8ml:
-    - -14.8
-    - 18.0
+    - 4.8
+    - 3.5
+    20ml:
+    - 4.8
+    - 3.5
+    '96':
+    - 4.8
+    - 3.5
   place_dz_mm_by_type:
     '96': 12.3
     8ml: 8.8
   captured: '2026-11-20T17:00:06.104733'
   dxy_mm_by_type:
-    '96':
-    - 1.2
-    - 2.8
     8ml:
-    - 1.2
-    - 2.8
-  dx_mm: 1.2
-  dy_mm: 2.8
+    - 4.8
+    - 3.5
+    20ml:
+    - 4.8
+    - 3.5
+    '96':
+    - 4.8
+    - 3.5
+  dx_mm: 4.8
+  dy_mm: 3.5
   plate_type: '96'
   dz_mm_by_type:
     '96': 7.3
@@ -351,3 +362,8 @@ stand_pos8:
   grip_mm_by_type:
     '96': 119.7
     8ml: 119.7
+  drpy_deg:
+  - 0.0
+  - 0.0
+  - -0.88
+  screw_measured: 2026-12-28 (pos8 predicted from 7-pocket rigid fit)
