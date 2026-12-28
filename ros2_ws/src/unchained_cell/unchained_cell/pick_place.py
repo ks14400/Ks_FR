@@ -1154,7 +1154,8 @@ def attach_plate_to_gripper(node, scene_client, current_parent, buf=None,
         HELD_P_PG = T_pg[:3, 3].copy()
         node.get_logger().info(
             f"   rigid hold: plate bottom {HELD_BOTTOM_BELOW_TCP*1000:.1f}mm "
-            f"below TCP (nominal {plate_bottom_below_tcp(PLATE_HEIGHT)*1000:.1f}mm)")
+            f"below TCP (nominal {plate_bottom_below_tcp(PLATE_HEIGHT)*1000:.1f}mm), "
+            f"lateral ({T_pg[0,3]*1000:+.1f}, {T_pg[1,3]*1000:+.1f})mm in gripper frame")
         return _attach_plate(node, scene_client, "gripper_grasp_link", pose,
                              current_parent)
     # legacy fallback (fixed pose — only used if TF unavailable)
