@@ -50,6 +50,8 @@ deck_vortex_pos1:
       - -5.0
   grip_mm_by_type:
     20ml: 80.0
+    '96': 80.0
+    8ml: 80.0
 stand_pos4:
   dx_mm: 3.1
   dy_mm: 1.5
